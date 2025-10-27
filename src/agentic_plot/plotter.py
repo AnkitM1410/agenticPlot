@@ -236,6 +236,9 @@ def execute_generated_code(code: str, data_rel_path: str, output_rel_path: str) 
         'True': True, 'False': False, 'None': None,
         'len': len, 'range': range, 'min': min, 'max': max, 'sum': sum,
         'print': print, 'enumerate': enumerate, 'zip': zip, 'map': map, 'list': list, 'dict': dict,
+        '__import__': __import__, 'dir': dir, 'getattr': getattr, 'hasattr': hasattr,
+        'isinstance': isinstance, 'int': int, 'float': float, 'str': str, 'bool': bool,
+        'tuple': tuple, 'set': set, 'abs': abs, 'round': round, 'sorted': sorted,
     }
     exec_globals['__builtins__'] = safe_builtins
 
