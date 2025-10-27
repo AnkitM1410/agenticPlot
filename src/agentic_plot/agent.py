@@ -195,4 +195,4 @@ Return only the JSON specification, no other text. Use column names exactly as p
         raw_code = raw_code.strip()
         raw_code = raw_code.strip('`\n')
 
-        return raw_code
+        return raw_code 
