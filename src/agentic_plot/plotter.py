@@ -6,6 +6,10 @@ import numpy as np
 import io
 from typing import Dict, Union, List
 import pandas as pd
+import os
+import sys
+import traceback
+from typing import Tuple
 
 
 def generate_plot_image(df: pd.DataFrame, spec: Dict) -> bytes:
@@ -200,3 +204,84 @@ def generate_plot_image(df: pd.DataFrame, spec: Dict) -> bytes:
     fig.savefig(buf, format='png')
     buf.seek(0)
     return buf.read()
+
+
+def execute_generated_code(code: str, data_rel_path: str, output_rel_path: str) -> Tuple[bytes, str]:
+    """Execute LLM-generated plotting code safely-ish and return (image_bytes, combined_stdout_stderr).
+
+    The code is executed with pre-imported pandas, matplotlib, seaborn and numpy available as pd, plt, sns, np.
+    Two variables are provided in globals: DATA_PATH and OUTPUT_PATH (strings, relative paths).
+
+    The function captures stdout/stderr and returns them along with the PNG bytes written to OUTPUT_PATH.
+    If execution fails or the output file is not produced, an informative PNG containing the error will be returned.
+    """
+    # Ensure output directory exists
+    out_dir = os.path.dirname(output_rel_path)
+    if out_dir and not os.path.exists(out_dir):
+        os.makedirs(out_dir, exist_ok=True)
+
+    # Prepare globals for exec
+    exec_globals = {
+        "pd": pd,
+        "plt": plt,
+        "sns": sns,
+        "np": np,
+        "DATA_PATH": data_rel_path,
+        "OUTPUT_PATH": output_rel_path,
+        "__name__": "__main__",
+    }
+
+    # Limit builtins a little by providing common safe builtins only
+    safe_builtins = {
+        'True': True, 'False': False, 'None': None,
+        'len': len, 'range': range, 'min': min, 'max': max, 'sum': sum,
+        'print': print, 'enumerate': enumerate, 'zip': zip, 'map': map, 'list': list, 'dict': dict,
+    }
+    exec_globals['__builtins__'] = safe_builtins
+
+    old_stdout = sys.stdout
+    old_stderr = sys.stderr
+    out_buf = io.StringIO()
+    err_buf = io.StringIO()
+    try:
+        sys.stdout = out_buf
+        sys.stderr = err_buf
+        # Execute the provided code
+        compiled = compile(code, '<generated_code>', 'exec')
+        exec(compiled, exec_globals)
+    except Exception:
+        # Capture traceback
+        traceback.print_exc(file=err_buf)
+    finally:
+        sys.stdout = old_stdout
+        sys.stderr = old_stderr
+
+    combined = out_buf.getvalue() + "\n" + err_buf.getvalue()
+
+    # If OUTPUT_PATH was created, read its bytes
+    if os.path.exists(output_rel_path):
+        try:
+            with open(output_rel_path, 'rb') as f:
+                img = f.read()
+            return img, combined
+        except Exception as e:
+            # Could not read the generated file
+            combined += f"\nFailed to read output file: {e}\n"
+
+    # If we reach here, create an error image with the logs
+    try:
+        plt.close('all')
+        fig, ax = plt.subplots(figsize=(8, 4))
+        ax.text(0.01, 0.99, 'Execution logs and errors:', va='top', ha='left', fontsize=10, family='monospace')
+        wrapped = combined if combined else 'No output produced.'
+        ax.text(0.01, 0.85, wrapped, va='top', ha='left', fontsize=8, family='monospace')
+        ax.axis('off')
+        buf = io.BytesIO()
+        fig.tight_layout()
+        fig.savefig(buf, format='png')
+        buf.seek(0)
+        return buf.read(), combined
+    except Exception as e:
+        # As a last resort return empty bytes and the combined logs
+        combined += f"\nAdditionally failed to create error image: {e}\n"
+        return b"", combined
