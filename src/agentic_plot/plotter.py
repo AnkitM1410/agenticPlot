@@ -215,11 +215,20 @@ def execute_generated_code(code: str, data_rel_path: str, output_rel_path: str) 
     The function captures stdout/stderr and returns them along with the PNG bytes written to OUTPUT_PATH.
     If execution fails or the output file is not produced, an informative PNG containing the error will be returned.
     """
-    # Ensure output directory exists
-    out_dir = os.path.dirname(output_rel_path)
+    # Get repository root (parent of src/)
+    repo_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "../.."))
+    
+    # Ensure output directory exists (relative to repo root)
+    out_dir = os.path.join(repo_root, os.path.dirname(output_rel_path))
     if out_dir and not os.path.exists(out_dir):
         os.makedirs(out_dir, exist_ok=True)
 
+    # Save current directory to restore it later
+    old_cwd = os.getcwd()
+    
+    # Change to repo root so relative paths work
+    os.chdir(repo_root)
+    
     # Prepare globals for exec
     exec_globals = {
         "pd": pd,
@@ -256,8 +265,11 @@ def execute_generated_code(code: str, data_rel_path: str, output_rel_path: str) 
         # Capture traceback
         traceback.print_exc(file=err_buf)
     finally:
+        # Restore original stdout/stderr
         sys.stdout = old_stdout
         sys.stderr = old_stderr
+        # Restore original working directory
+        os.chdir(old_cwd)
 
     combined = out_buf.getvalue() + "\n" + err_buf.getvalue()
 
